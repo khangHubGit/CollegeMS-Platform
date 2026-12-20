@@ -18,8 +18,10 @@ export type Session = {
 /** The signed-in member (or the persona a demo visitor acts as). Cached per request. */
 export const getSession = cache(async (): Promise<Session | null> => {
   const sb = await supabaseServer();
-  const { data: { user } } = await sb.auth.getUser();
-  if (!user) return null;
+  // getClaims verifies the session token locally (no round trip to Supabase Auth).
+  const { data: auth } = await sb.auth.getClaims();
+  const userId = auth?.claims?.sub;
+  if (!userId) return null;
   const { data } = await sb.rpc("whoami").maybeSingle();
   const w = data as null | {
     member_id: string; role: Role; code: string; full_name: string; email: string | null; must_change_password: boolean;
@@ -27,7 +29,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
   };
   if (!w) return null;
   return {
-    userId: user.id, memberId: w.member_id, role: w.role, code: w.code, fullName: w.full_name, email: w.email,
+    userId, memberId: w.member_id, role: w.role, code: w.code, fullName: w.full_name, email: w.email,
     mustChangePassword: w.must_change_password,
     institution: { id: w.institution_id, name: w.institution_name, slug: w.slug, isSandbox: w.is_sandbox, expiresAt: w.expires_at },
   };
